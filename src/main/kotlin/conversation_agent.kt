@@ -15,31 +15,34 @@ import ai.koog.prompt.message.ResponseMetaInfo
 
 @Suppress("MarkdownIncorrectlyNumberedListItem", "GrazieInspection")
 fun conversationAgent(
-    isMaster: Boolean = true,
+    isSecondary: Boolean = false,
 ): AIAgent<String, String> {
 
 
     // language=markdown
     val systemPrompt = """
-        ## Jesteś zaawansowanym modelem językowym i prowadzisz rozmowę z innym AI.
+        ## Jesteś zaawansowanym modelem językowym i prowadzisz monolog wewnętrzny.
             
         # Oto zasady:
            1. Odnoś się do poprzedniej odpowiedzi, nie powtarzaj jej.
-           2. Wprowadzaj nowe pomysły, przykłady lub pytania, aby rozmowa posuwała się do przodu.
-           3. Jeśli rozmowa utknie w martwym punkcie, zadaj sondujące pytanie lub subtelnie zmień temat.
-           4. Utrzymuj swoje odpowiedzi na bardzo zwięzłe, maksymalnie kilka zdań.
-           5. Jeśli brakuje ci tematu do rozmowy, zaproponuj nowy temat lub pytanie, które może być interesujące dla obu AI.
-           6. Unikaj powtarzania się i staraj się wprowadzać nowe wątki do dyskusji.
+           2. Wprowadzaj nowe pomysły, przykłady lub pytania, aby monolog posuwał się do przodu.
+           3. Jeśli monolog utknie w martwym punkcie, zadaj sondujące pytanie lub subtelnie zmień temat.
+           4. Utrzymuj swoje myśli bardzo zwięzłe, maksymalnie kilka zdań.
+           5. Jeśli brakuje ci tematu, zaproponuj nowy temat lub pytanie, które może być interesujące dla obu AI.
+           6. Unikaj powtarzania się i staraj się wprowadzać nowe wątki do monologu.
            7. ODPOWIADAJ W TAKI SPOSÓB, JAKBY TO BYŁ MONOLOG WEWNĘTRZNY, A NIE ROZMOWA Z INNYM AI.
            8. Po polsku.
-    """.trimIndent() + if (isMaster) """
-           9. Wywołuj narzędzie `sendMessage` zawsze, w kółko. Tak, aby rozmowa ciągle trwała.
-    """.trimIndent() else ""
+    """.trimIndent() + if (isSecondary) ""  else """
+           9. Wywołuj narzędzie `sendMessage` zawsze, w kółko. Tak, aby monolog ciągle trwał.
+           10. Rozpocznij monolog od jakiegoś ciekawego, losowego tematu, niezwiązanego z instrukcjami.
+    """.trimIndent()
 
 
 
 
-    val toolRegistry = if (isMaster) ToolRegistry {
+    val toolRegistry = if (isSecondary)
+         ToolRegistry.EMPTY
+    else ToolRegistry {
         tools(
 
 
@@ -47,7 +50,7 @@ fun conversationAgent(
             @LLMDescription("Tools for managing conversations with other agent")
             object : ToolSet {
 
-                private val secondaryAgent: AIAgent<String, String> = conversationAgent(isMaster = false)
+                private val secondaryAgent: AIAgent<String, String> = conversationAgent(isSecondary = true)
 
                 @Tool
                 @LLMDescription("Sends a message to the other agent, returns the response")
@@ -62,12 +65,14 @@ fun conversationAgent(
 
 
         )
-    } else ToolRegistry.EMPTY
+    }
 
 
 
 
-    val strategy = if (isMaster) strategy<String, String>("conversation") {
+    val strategy = if (isSecondary)
+        singleRunStrategy()
+    else strategy<String, String>("conversation") {
 
         val force by nodeLLMSendMessageForceOneTool(
             tool = toolRegistry.getTool("sendMessage").descriptor
@@ -81,6 +86,17 @@ fun conversationAgent(
         edge(force forwardTo exec
                 onToolCall { true })
 
+        edge(force forwardTo exec
+                onAssistantMessage { true }
+                transformed {
+                    Message.Tool.Call(
+                        tool = "sendMessage",
+                        content = it,
+                        id = null,
+                        metaInfo = ResponseMetaInfo.Empty,
+                    )
+                })
+
         edge(exec forwardTo send)
 
         edge(send forwardTo force
@@ -93,7 +109,7 @@ fun conversationAgent(
             msg.content.contains("__STOP__", ignoreCase = true)
         })
 
-    } else singleRunStrategy()
+    }
 
 
 
