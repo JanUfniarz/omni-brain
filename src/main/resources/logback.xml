@@ -1,0 +1,6 @@
+<configuration>
+    <logger name="ai.koog" level="WARN" />
+    <root level="INFO">
+        <appender-ref ref="CONSOLE" />
+    </root>
+</configuration>
