@@ -1,3 +1,5 @@
+import io.modelcontextprotocol.kotlin.sdk.*
+
 fun String.log(
     prefix: String = "",
     suffix: String = "",
@@ -19,3 +21,10 @@ fun String.log(
 
             + "\u001B[0m"
 ) }
+
+fun JSONRPCMessage.log() = when (this) {
+    is JSONRPCRequest -> params.toString().log(prefix = "MCP Request: ", color = "magenta")
+    is JSONRPCResponse -> result.toString().log(prefix = "MCP Response: ", color = "green")
+    is JSONRPCError -> message.log(prefix = "MCP Error: ", color = "red")
+    is JSONRPCNotification -> jsonrpc.log(prefix = "MCP Notification: ", color = "blue")
+}

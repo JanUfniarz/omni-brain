@@ -8,15 +8,20 @@ import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.agents.core.tools.annotations.Tool
 import ai.koog.agents.core.tools.reflect.ToolSet
 import ai.koog.agents.core.tools.reflect.tools
+import ai.koog.agents.mcp.McpToolRegistryProvider
 import ai.koog.prompt.executor.llms.all.simpleOllamaAIExecutor
 import ai.koog.prompt.llm.OllamaModels
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.ResponseMetaInfo
+import io.modelcontextprotocol.kotlin.sdk.*
+import kotlinx.coroutines.runBlocking
+
+enum class AgentType { MAIN, SECONDARY }
 
 @Suppress("MarkdownIncorrectlyNumberedListItem", "GrazieInspection")
 fun conversationAgent(
-    isSecondary: Boolean = false,
-): AIAgent<String, String> {
+    type: AgentType = AgentType.MAIN,
+): AIAgent<String, String> = runBlocking {
 
 
     // language=markdown
@@ -32,89 +37,105 @@ fun conversationAgent(
            6. Unikaj powtarzania się i staraj się wprowadzać nowe wątki do monologu.
            7. ODPOWIADAJ W TAKI SPOSÓB, JAKBY TO BYŁ MONOLOG WEWNĘTRZNY, A NIE ROZMOWA Z INNYM AI.
            8. Po polsku.
-    """.trimIndent() + if (isSecondary) ""  else """
+    """.trimIndent() + when (type) {    AgentType.MAIN -> """
            9. Wywołuj narzędzie `sendMessage` zawsze, w kółko. Tak, aby monolog ciągle trwał.
            10. Rozpocznij monolog od jakiegoś ciekawego, losowego tematu, niezwiązanego z instrukcjami.
-    """.trimIndent()
+        """.trimIndent();               AgentType.SECONDARY -> """
+           9. Używaj tooli do wyszukiwania aby znajdować informacje na tematy o których myślisz.
+        """.trimIndent()
+    }
 
 
 
 
-    val toolRegistry = if (isSecondary)
-         ToolRegistry.EMPTY
-    else ToolRegistry {
-        tools(
+    val toolRegistry = when (type) {
+
+        AgentType.MAIN -> ToolRegistry {
+            tools(
 
 
-            @Suppress("unused")
-            @LLMDescription("Tools for managing conversations with other agent")
-            object : ToolSet {
+                @Suppress("unused")
+                @LLMDescription("Tools for managing conversations with other agent")
+                object : ToolSet {
 
-                private val secondaryAgent: AIAgent<String, String> = conversationAgent(isSecondary = true)
+                    private val secondaryAgent: AIAgent<String, String> = conversationAgent(type = AgentType.SECONDARY)
 
-                @Tool
-                @LLMDescription("Sends a message to the other agent, returns the response")
-                suspend fun sendMessage(
-                    @LLMDescription("Message to send")
-                    input: String
-                ): String = secondaryAgent.run(
-                    input
-                        .log(prefix = "Main Agent:  ", color = "yellow")
-                )       .log(prefix = "Secondary Agent:  ", color = "cyan")
-            }
+                    @Tool
+                    @LLMDescription("Sends a message to the other agent, returns the response")
+                    suspend fun sendMessage(
+                        @LLMDescription("Message to send")
+                        input: String
+                    ): String = secondaryAgent.run(
+                        input
+                            .log(prefix = "Main Agent:  ", color = "yellow")
+                    )       .log(prefix = "Secondary Agent:  ", color = "cyan")
+                }
 
 
+            )
+        }
+
+        AgentType.SECONDARY -> McpToolRegistryProvider.fromTransport(
+            transport = McpToolRegistryProvider.defaultSseTransport("http://localhost:8931/sse")
+                .apply { onMessage { it.log() } }
         )
     }
 
 
 
 
-    val strategy = if (isSecondary)
-        singleRunStrategy()
-    else strategy<String, String>("conversation") {
+    val strategy = when (type) {
 
-        val force by nodeLLMSendMessageForceOneTool(
-            tool = toolRegistry.getTool("sendMessage").descriptor
-        )
-        val exec  by nodeExecuteTool()
-        val send  by nodeLLMSendToolResult()
+        AgentType.MAIN ->  strategy<String, String>("conversation") {
+
+            val force by nodeLLMSendMessageForceOneTool(
+                tool = toolRegistry.getTool("sendMessage").descriptor
+            )
+            val exec by nodeExecuteTool()
+            val send by nodeLLMSendToolResult()
 
 
-        edge(nodeStart forwardTo force)
+            edge(nodeStart forwardTo force)
 
-        edge(force forwardTo exec
-                onToolCall { true })
+            edge(
+                force forwardTo exec
+                        onToolCall { true })
 
-        edge(force forwardTo exec
-                onAssistantMessage { true }
-                transformed {
-                    Message.Tool.Call(
-                        tool = "sendMessage",
-                        content = it,
-                        id = null,
-                        metaInfo = ResponseMetaInfo.Empty,
-                    )
-                })
+            edge(
+                force forwardTo exec
+                    onAssistantMessage { true }
+                    transformed {
+                        Message.Tool.Call(
+                            tool = "sendMessage",
+                            content = it,
+                            id = null,
+                            metaInfo = ResponseMetaInfo.Empty,
+                        )
+                    })
 
-        edge(exec forwardTo send)
+            edge(exec forwardTo send)
 
-        edge(send forwardTo force
-                onAssistantMessage { true })
+            edge(
+                send forwardTo force
+                        onAssistantMessage { true })
 
-        edge(send forwardTo exec
-                onToolCall { true })
+            edge(
+                send forwardTo exec
+                        onToolCall { true })
 
-        edge(send forwardTo nodeFinish onAssistantMessage { msg ->
-            msg.content.contains("__STOP__", ignoreCase = true)
-        })
+            edge(send forwardTo nodeFinish onAssistantMessage {
+                it.content.contains("__STOP__")
+            })
 
+        }
+
+        AgentType.SECONDARY -> singleRunStrategy()
     }
 
 
 
 
-    return AIAgent(
+    return@runBlocking AIAgent(
         executor = simpleOllamaAIExecutor(
             baseUrl = "http://localhost:11435",
         ),
