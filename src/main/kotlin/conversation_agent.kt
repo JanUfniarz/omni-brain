@@ -1,3 +1,4 @@
+
 import ai.koog.agents.core.agent.AIAgent
 import ai.koog.agents.core.agent.singleRunStrategy
 import ai.koog.agents.core.dsl.builder.forwardTo
@@ -13,10 +14,11 @@ import ai.koog.prompt.executor.llms.all.simpleOllamaAIExecutor
 import ai.koog.prompt.llm.OllamaModels
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.ResponseMetaInfo
-import io.modelcontextprotocol.kotlin.sdk.*
 import kotlinx.coroutines.runBlocking
 
+
 enum class AgentType { MAIN, SECONDARY }
+
 
 @Suppress("MarkdownIncorrectlyNumberedListItem", "GrazieInspection")
 fun conversationAgent(
@@ -42,6 +44,8 @@ fun conversationAgent(
            10. Rozpocznij monolog od jakiegoś ciekawego, losowego tematu, niezwiązanego z instrukcjami.
         """.trimIndent();               AgentType.SECONDARY -> """
            9. Używaj tooli do wyszukiwania aby znajdować informacje na tematy o których myślisz.
+           10. Nie wywołuj toola za każdym razem ale tylko wtedy, 
+               gdy uważasz, że jest to potrzebne, aby zdobyć dodatkowe informacje na dany temat.
         """.trimIndent()
     }
 
@@ -76,8 +80,7 @@ fun conversationAgent(
         }
 
         AgentType.SECONDARY -> McpToolRegistryProvider.fromTransport(
-            transport = McpToolRegistryProvider.defaultSseTransport("http://localhost:8931/sse")
-                .apply { onMessage { it.log() } }
+            MCPProvider.getTransport("duck-duck-go")
         )
     }
 
@@ -97,12 +100,10 @@ fun conversationAgent(
 
             edge(nodeStart forwardTo force)
 
-            edge(
-                force forwardTo exec
+            edge(force forwardTo exec
                         onToolCall { true })
 
-            edge(
-                force forwardTo exec
+            edge(force forwardTo exec
                     onAssistantMessage { true }
                     transformed {
                         Message.Tool.Call(
@@ -115,17 +116,16 @@ fun conversationAgent(
 
             edge(exec forwardTo send)
 
-            edge(
-                send forwardTo force
+            edge(send forwardTo force
                         onAssistantMessage { true })
 
-            edge(
-                send forwardTo exec
+            edge(send forwardTo exec
                         onToolCall { true })
 
-            edge(send forwardTo nodeFinish onAssistantMessage {
-                it.content.contains("__STOP__")
-            })
+            edge(send forwardTo nodeFinish
+                    onAssistantMessage {
+                        it.content.contains("__STOP__")
+                    })
 
         }
 

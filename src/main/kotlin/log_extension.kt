@@ -1,3 +1,4 @@
+import ai.koog.prompt.text.text
 import io.modelcontextprotocol.kotlin.sdk.*
 
 fun String.log(
@@ -22,9 +23,10 @@ fun String.log(
             + "\u001B[0m"
 ) }
 
-fun JSONRPCMessage.log() = when (this) {
-    is JSONRPCRequest -> params.toString().log(prefix = "MCP Request: ", color = "magenta")
-    is JSONRPCResponse -> result.toString().log(prefix = "MCP Response: ", color = "green")
-    is JSONRPCError -> message.log(prefix = "MCP Error: ", color = "red")
-    is JSONRPCNotification -> jsonrpc.log(prefix = "MCP Notification: ", color = "blue")
+fun JSONRPCMessage.log() = (this as JSONRPCResponse).result?.apply {
+    if (this is CallToolResult) content.forEach {
+        if (it is TextContent) it.text?.log(prefix = "Tool result: ", color = "green")
+        else it.javaClass.name.log(prefix = "Tool result type: ", color = "magenta")
+    }
+    else javaClass.name.log(prefix = "Response type: ", color = "magenta")
 }
