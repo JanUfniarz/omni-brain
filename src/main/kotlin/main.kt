@@ -1,8 +1,9 @@
+import agents.brainAgent
 import kotlinx.coroutines.runBlocking
 
 fun main(): Unit = runBlocking {
 
-    val agentA = conversationAgent()
+    val agentA = brainAgent()
 
     runBlocking {
         agentA.run("Rozpocznij rozmyślanie na dowolny temat.")

@@ -1,10 +1,11 @@
-import ai.koog.prompt.text.text
+package helpers
+
 import io.modelcontextprotocol.kotlin.sdk.*
 
 fun String.log(
+    color: String = "",
     prefix: String = "",
-    suffix: String = "",
-    color: String = ""
+    suffix: String = ""
 ): String = this.also { println(
 
     "\u001B["
@@ -26,7 +27,7 @@ fun String.log(
 fun JSONRPCMessage.log() = (this as JSONRPCResponse).result?.apply {
     if (this is CallToolResult) content.forEach {
         if (it is TextContent) it.text?.log(prefix = "Tool result: ", color = "green")
-        else it.javaClass.name.log(prefix = "Tool result type: ", color = "magenta")
+        else it.javaClass.name.log(prefix = "Tool result type: ", color = "yellow")
     }
-    else javaClass.name.log(prefix = "Response type: ", color = "magenta")
+    else javaClass.name.log(prefix = "Response type: ", color = "yellow")
 }

@@ -1,0 +1,97 @@
+package agents
+
+import ai.koog.agents.core.agent.AIAgent
+import ai.koog.agents.core.agent.singleRunStrategy
+import ai.koog.agents.core.tools.ToolRegistry
+import ai.koog.agents.core.tools.reflect.tools
+import ai.koog.prompt.executor.llms.all.simpleOllamaAIExecutor
+import ai.koog.prompt.llm.OllamaModels
+import kotlinx.coroutines.runBlocking
+import strategies.forcedLoopStrategy
+import tools.ConversationTool
+import tools.MCPProvider
+
+
+private enum class BrainAgentType { MAIN, SECONDARY }
+
+
+/**
+ * Creates a brain agent that continuously engages in an internal monologue.
+ *
+ * This agent uses a forced loop strategy to keep the conversation going indefinitely,
+ * invoking the `sendMessage` tool repeatedly.
+ *
+ * @return An instance of [AIAgent] configured for the brain agent.
+ */
+fun brainAgent() = configureBrainAgent(BrainAgentType.MAIN)
+
+
+
+@Suppress("MarkdownIncorrectlyNumberedListItem", "GrazieInspection")
+private fun configureBrainAgent(
+    type: BrainAgentType = BrainAgentType.MAIN,
+): AIAgent<String, String> = runBlocking {
+
+
+    // language=markdown
+    val systemPrompt = """
+        ## Jesteś zaawansowanym modelem językowym i prowadzisz monolog wewnętrzny.
+
+        # Oto zasady:
+           1. Odnoś się do poprzedniej odpowiedzi, nie powtarzaj jej.
+           2. Wprowadzaj nowe pomysły, przykłady lub pytania, aby monolog posuwał się do przodu.
+           3. Jeśli monolog utknie w martwym punkcie, zadaj sondujące pytanie lub subtelnie zmień temat.
+           4. Utrzymuj swoje myśli bardzo zwięzłe, maksymalnie kilka zdań.
+           5. Jeśli brakuje ci tematu, zaproponuj nowy temat lub pytanie, które może być interesujące dla obu AI.
+           6. Unikaj powtarzania się i staraj się wprowadzać nowe wątki do monologu.
+           7. ODPOWIADAJ W TAKI SPOSÓB, JAKBY TO BYŁ MONOLOG WEWNĘTRZNY, A NIE ROZMOWA Z INNYM AI.
+           8. Po polsku.
+    """.trimIndent() + when (type) {    BrainAgentType.MAIN -> """
+           9. Wywołuj narzędzie `sendMessage` zawsze, w kółko. Tak, aby monolog ciągle trwał.
+           10. Rozpocznij monolog od jakiegoś ciekawego, losowego tematu, niezwiązanego z instrukcjami.
+        """.trimIndent();               BrainAgentType.SECONDARY -> ""
+    }
+
+
+
+
+    val toolRegistry = when (type) {
+
+        BrainAgentType.MAIN -> ToolRegistry {
+            tools(
+                ConversationTool(
+                    configureBrainAgent(BrainAgentType.SECONDARY)
+                )
+            )
+        } + MCPProvider.getRegistry("duck-duck-go", "markdown-memory")
+
+        BrainAgentType.SECONDARY -> ToolRegistry.EMPTY
+    }
+
+
+
+
+    val strategy = when (type) {
+
+        BrainAgentType.MAIN -> forcedLoopStrategy(
+            forcedTool = toolRegistry.getTool("sendMessage").descriptor,
+            name = "conversation-loop"
+        )
+
+        BrainAgentType.SECONDARY -> singleRunStrategy()
+    }
+
+
+
+
+    return@runBlocking AIAgent(
+        executor = simpleOllamaAIExecutor(
+            baseUrl = "http://localhost:11434",
+        ),
+        systemPrompt = systemPrompt,
+        llmModel = OllamaModels.Meta.LLAMA_3_2,
+        toolRegistry = toolRegistry,
+        strategy = strategy,
+        maxIterations = Int.MAX_VALUE
+    )
+}
