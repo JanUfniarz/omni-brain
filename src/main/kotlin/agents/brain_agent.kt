@@ -1,13 +1,13 @@
 package agents
 
 import ai.koog.agents.core.agent.AIAgent
-import ai.koog.agents.core.agent.singleRunStrategy
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.agents.core.tools.reflect.tools
 import ai.koog.prompt.executor.llms.all.simpleOllamaAIExecutor
 import ai.koog.prompt.llm.OllamaModels
 import kotlinx.coroutines.runBlocking
 import strategies.forcedLoopStrategy
+import strategies.limitedToolsStrategy
 import tools.ConversationTool
 import tools.MCPProvider
 
@@ -18,7 +18,7 @@ private enum class BrainAgentType { MAIN, SECONDARY }
 /**
  * Creates a brain agent that continuously engages in an internal monologue.
  *
- * This agent uses a forced loop strategy to keep the conversation going indefinitely,
+ * This agent uses a [forcedLoopStrategy] to keep the conversation going indefinitely,
  * invoking the `sendMessage` tool repeatedly.
  *
  * @return An instance of [AIAgent] configured for the brain agent.
@@ -26,11 +26,11 @@ private enum class BrainAgentType { MAIN, SECONDARY }
 fun brainAgent() = configureBrainAgent(BrainAgentType.MAIN)
 
 
-
 @Suppress("MarkdownIncorrectlyNumberedListItem", "GrazieInspection")
 private fun configureBrainAgent(
     type: BrainAgentType = BrainAgentType.MAIN,
 ): AIAgent<String, String> = runBlocking {
+
 
 
     // language=markdown
@@ -47,9 +47,15 @@ private fun configureBrainAgent(
            7. ODPOWIADAJ W TAKI SPOSÓB, JAKBY TO BYŁ MONOLOG WEWNĘTRZNY, A NIE ROZMOWA Z INNYM AI.
            8. Po polsku.
     """.trimIndent() + when (type) {    BrainAgentType.MAIN -> """
-           9. Wywołuj narzędzie `sendMessage` zawsze, w kółko. Tak, aby monolog ciągle trwał.
+           9. Wywołuj narzędzie `sendMessage` w kółko. Tak, aby monolog ciągle trwał.
            10. Rozpocznij monolog od jakiegoś ciekawego, losowego tematu, niezwiązanego z instrukcjami.
-        """.trimIndent();               BrainAgentType.SECONDARY -> ""
+        """.trimIndent();               BrainAgentType.SECONDARY -> """
+           11. Używaj tooli do wyszukiwania w internecie, jeśli potrzebujesz informacji 
+               na temat, ale tylko kiedy naprawdę tego potrzebujesz.
+           12. Używaj tooli do zapisywania swoich myśli, jeśli chcesz coś zapamiętać lub wrócić do tego później.
+           13. Zapisuj tylko te myśli, które są naprawdę istotne lub interesujące i poprzedzone rozmyślaniem na dany temat.
+           14. Wracaj się do zapisanych myśli, jeśli potrzebujesz inspiracji lub chcesz kontynuować temat.
+        """.trimIndent()
     }
 
 
@@ -63,9 +69,12 @@ private fun configureBrainAgent(
                     configureBrainAgent(BrainAgentType.SECONDARY)
                 )
             )
-        } + MCPProvider.getRegistry("duck-duck-go", "markdown-memory")
+        }
 
-        BrainAgentType.SECONDARY -> ToolRegistry.EMPTY
+        BrainAgentType.SECONDARY -> MCPProvider.getRegistry(
+            "duck-duck-go",
+            "markdown-memory",
+        )
     }
 
 
@@ -75,10 +84,14 @@ private fun configureBrainAgent(
 
         BrainAgentType.MAIN -> forcedLoopStrategy(
             forcedTool = toolRegistry.getTool("sendMessage").descriptor,
-            name = "conversation-loop"
+            name = "conversation-loop",
+            agentName = "Main Agent"
         )
 
-        BrainAgentType.SECONDARY -> singleRunStrategy()
+        BrainAgentType.SECONDARY -> limitedToolsStrategy(
+            limit = 3,
+            agentName = "Secondary Agent"
+        )
     }
 
 

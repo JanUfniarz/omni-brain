@@ -9,4 +9,3 @@ fun main(): Unit = runBlocking {
         agentA.run("Rozpocznij rozmyślanie na dowolny temat.")
     }
 }
-

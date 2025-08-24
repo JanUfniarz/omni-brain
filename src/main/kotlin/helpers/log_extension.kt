@@ -16,6 +16,7 @@ fun String.log(
         "blue" -> "34m"
         "magenta" -> "35m"
         "cyan" -> "36m"
+
         else -> "0m"
     }
 

@@ -4,6 +4,7 @@ import ai.koog.agents.core.dsl.builder.forwardTo
 import ai.koog.agents.core.dsl.builder.strategy
 import ai.koog.agents.core.dsl.extension.*
 import ai.koog.agents.core.tools.ToolDescriptor
+import helpers.Flow
 import helpers.log
 
 
@@ -24,8 +25,9 @@ import helpers.log
  */
 fun forcedLoopStrategy(
     forcedTool: ToolDescriptor,
-    name: String = "forced-loop"
-) = strategy(name) {
+    name: String = "forced-loop",
+    agentName: String = "Agent"
+) = strategy<String, String>(name) {
 
     fun String.isStopCall(): Boolean = this == "__STOP__"
 
@@ -35,35 +37,40 @@ fun forcedLoopStrategy(
     val exec by nodeExecuteTool()
     val send by nodeLLMSendToolResult()
 
+    val flow = Flow(agentName)
 
 
-    edge(nodeStart forwardTo force)
+
+    edge(nodeStart forwardTo force
+            transformed { it.also { flow.add("start", "force") } }
+
+    )
 
     edge(force forwardTo exec
             onToolCall { true }
-            transformed { it.also { "force -> exec".log("red") } }
+            transformed { it.also { flow.log("exec") } }
     )
 
     edge(force forwardTo force
             onAssistantMessage {true}
             transformed {
                 "Do not ever respond directly, but instead use the tool: ${forcedTool.name}"
-                    .also { "force -> force".log("red") }
+                    .also { flow.add("force") }
             }
     )
 
     edge(exec forwardTo send
-            transformed { it.also { "exec -> send".log("red") } }
+            transformed { it.also { flow.add("exec", "send") } }
     )
 
     edge(send forwardTo force
             onAssistantMessage { !it.content.isStopCall() }
-            transformed { it.also { "send -> force".log("red") } }
+            transformed { it.also { flow.add("force") } }
     )
 
     edge(send forwardTo exec
             onToolCall { true }
-            transformed { it.also { "send -> exec".log("red") } }
+            transformed { it.also { flow.log("exec") } }
     )
 
     edge(send forwardTo nodeFinish

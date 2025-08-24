@@ -1,10 +1,7 @@
-import json
 import os
 import sys
 
 from mcp.server import FastMCP
-
-from internal_mcp.error_handler import jason_safe
 
 server = FastMCP("markdown-memory")
 
@@ -19,11 +16,9 @@ def get_file(name: str):
 
 
 @server.tool()
-@jason_safe
-async def list_thoughts(ignored: str = "") -> str:
+async def list_thoughts() -> str:
     """
     Lists all saved thoughts in memory.
-    `ignored` is a raw JSON argument, ignored in this case.
     """
 
     files = [f[:-3] for f in os.listdir(STORAGE_DIR) if f.endswith(".md")]
@@ -35,32 +30,17 @@ async def list_thoughts(ignored: str = "") -> str:
 
 
 @server.tool()
-@jason_safe
-async def save_thought(raw_args: str) -> str:
+async def save_thought(name: str, content: str) -> str:
     """
     Saves a thought to a file in memory.
 
     Args:
-        raw_args (str): Raw JSON string containing the thought details.
-
-        Expected JSON format:
-        {
-            "name": "my_note",
-            "content": "This is the content of my note."
-        }
-
-    JSON Args:
-        - name (str): The name of the thought.
-        - content (str): The content of the thought to save.
+        name (str): The name of the thought.
+        content (str): The content of the thought to save.
 
     Returns:
         str: Confirmation message.
     """
-
-
-    args = json.loads(raw_args)
-    name = args["name"]
-    content = args["content"]
 
 
     with open(get_file(name), "w") as f:
@@ -70,26 +50,16 @@ async def save_thought(raw_args: str) -> str:
 
 
 @server.tool()
-@jason_safe
-async def read_thought(raw_args: str) -> str:
+async def read_thought(name: str) -> str:
     """
     Reads a thought from a file in memory.
+
     Args:
-        raw_args (str): Raw JSON string containing the name of the thought.
-
-        Expected JSON format:
-        {
-            "name": "my_note"
-        }
-
-    JSON Args:
-        - name (str): The name of the thought to read.
+        name (str): The name of the thought to read.
 
     Returns:
         str: The content of the thought or an error message if it does not exist.
     """
-
-    name = json.loads(raw_args)["name"]
 
 
     path = get_file(name)
