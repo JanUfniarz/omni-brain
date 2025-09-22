@@ -13,9 +13,10 @@ import helpers.log
  *
  * AI can only invoke a tool if it has sent at least [limit] assistant messages
  *
- * @param limit the minimum number of assistant messages required before the agent can invoke tool call.
+ * @param limit     the minimum number of assistant messages required before the agent can invoke tool call.
+ * @param agentName the name of the agent, defaults to `"Agent"`.
  *
- * @return a strategy that enforces the tool call limit.
+ * @return          a strategy that enforces the tool call limit.
  */
 fun limitedToolsStrategy(
     limit: Int,

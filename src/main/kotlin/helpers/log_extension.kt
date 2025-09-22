@@ -2,6 +2,14 @@ package helpers
 
 import io.modelcontextprotocol.kotlin.sdk.*
 
+/**
+ * Logs the string to the console with optional color, prefix, and suffix.
+ *
+ * @param color the color to use for the log (red, green, yellow, blue, magenta, cyan).
+ * @param prefix a string to prepend to the log message.
+ * @param suffix a string to append to the log message.
+ * @return the original string.
+ */
 fun String.log(
     color: String = "",
     prefix: String = "",

@@ -17,6 +17,7 @@ object MCPProvider {
             "uvx",
             "duckduckgo-mcp-server"
         ),
+
         "markdown-memory" to listOf( // language=powershell
             "python",
             "-m",
@@ -36,15 +37,19 @@ object MCPProvider {
      * @param services The names of the services to include in the registry.
      * @return A [ToolRegistry] containing tools from the specified services.
      */
-    fun getRegistry(vararg services: String): ToolRegistry = commands
+    fun getRegistryOf(vararg services: String): ToolRegistry = commands
+
         .filter { services.contains(it.key) }
+
         .map {
             McpToolRegistryProvider.defaultStdioTransport(
                 ProcessBuilder(it.value)
                     .start()
             ).apply { onMessage { mes -> mes.log() } }
         }
+
         .map { runBlocking { McpToolRegistryProvider.fromTransport(it) } }
+
         .reduce { x, y -> x + y }
 
 }

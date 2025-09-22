@@ -5,7 +5,6 @@ import ai.koog.agents.core.dsl.builder.strategy
 import ai.koog.agents.core.dsl.extension.*
 import ai.koog.agents.core.tools.ToolDescriptor
 import helpers.Flow
-import helpers.log
 
 
 /**
@@ -20,6 +19,7 @@ import helpers.log
  *                   during each iteration of the loop.
  *
  * @param name       the name of the strategy, defaults to `"forced-loop"`.
+ * @param agentName  the name of the agent, defaults to `"Agent"`.
  *
  * @return a strategy that repeatedly executes the enforced tool and handles the LLM messages
  */

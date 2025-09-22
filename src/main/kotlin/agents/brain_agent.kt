@@ -3,16 +3,14 @@ package agents
 import ai.koog.agents.core.agent.AIAgent
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.agents.core.tools.reflect.tools
-import ai.koog.prompt.executor.llms.all.simpleOllamaAIExecutor
 import ai.koog.prompt.llm.OllamaModels
+import enums.BrainAgentType
+import enums.ServerType
 import kotlinx.coroutines.runBlocking
 import strategies.forcedLoopStrategy
 import strategies.limitedToolsStrategy
 import tools.ConversationTool
 import tools.MCPProvider
-
-
-private enum class BrainAgentType { MAIN, SECONDARY }
 
 
 /**
@@ -23,12 +21,13 @@ private enum class BrainAgentType { MAIN, SECONDARY }
  *
  * @return An instance of [AIAgent] configured for the brain agent.
  */
-fun brainAgent() = configureBrainAgent(BrainAgentType.MAIN)
+fun brainAgent(server: ServerType) = configureBrainAgent(server)
 
 
 @Suppress("MarkdownIncorrectlyNumberedListItem", "GrazieInspection")
 private fun configureBrainAgent(
-    type: BrainAgentType = BrainAgentType.MAIN,
+    server: ServerType,
+    type: BrainAgentType = BrainAgentType.MAIN
 ): AIAgent<String, String> = runBlocking {
 
 
@@ -61,17 +60,27 @@ private fun configureBrainAgent(
 
 
 
+    val model = when (type) {
+
+        BrainAgentType.MAIN -> OllamaModels.Groq.LLAMA_3_GROK_TOOL_USE_8B // * wolniejszy | niechętny do używania tooli
+
+        BrainAgentType.SECONDARY -> OllamaModels.Meta.LLAMA_3_2 // * szybszy | durny
+    }
+
+
+
+
     val toolRegistry = when (type) {
 
         BrainAgentType.MAIN -> ToolRegistry {
             tools(
                 ConversationTool(
-                    configureBrainAgent(BrainAgentType.SECONDARY)
+                    configureBrainAgent(server, BrainAgentType.SECONDARY)
                 )
             )
         }
 
-        BrainAgentType.SECONDARY -> MCPProvider.getRegistry(
+        BrainAgentType.SECONDARY -> MCPProvider.getRegistryOf(
             "duck-duck-go",
             "markdown-memory",
         )
@@ -98,11 +107,9 @@ private fun configureBrainAgent(
 
 
     return@runBlocking AIAgent(
-        executor = simpleOllamaAIExecutor(
-            baseUrl = "http://localhost:11434",
-        ),
+        executor = server.executor,
         systemPrompt = systemPrompt,
-        llmModel = OllamaModels.Meta.LLAMA_3_2,
+        llmModel = model,
         toolRegistry = toolRegistry,
         strategy = strategy,
         maxIterations = Int.MAX_VALUE
